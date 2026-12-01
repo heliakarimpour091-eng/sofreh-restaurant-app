@@ -1,19 +1,149 @@
 
 const API_URL = "http://194.5.195.157:7856/api";
 
+// عناصر منو
 const menuContainer = document.getElementById("menu-container");
 const categoryFilter = document.getElementById("category-filter");
 const vegetarianFilter = document.getElementById("vegetarian-filter");
 const searchInput = document.getElementById("search-input");
 const sortFilter = document.getElementById("sort-filter");
 
+// عناصر صفحه‌بندی
 const prevButton = document.getElementById("prev-button");
 const nextButton = document.getElementById("next-button");
 const pageInfo = document.getElementById("page-info");
 
+// عناصر سبد خرید
+const cartContainer = document.getElementById("cart-container");
+const cartTotal = document.getElementById("cart-total");
+
+// بازیابی سبد خرید از حافظه مرورگر
+let cart = [];
+
+try {
+    const savedCart = JSON.parse(localStorage.getItem("cart"));
+
+    if (Array.isArray(savedCart)) {
+        cart = savedCart;
+    }
+} catch (error) {
+    console.log("خطا در خواندن سبد خرید:", error);
+}
+
+// تنظیمات صفحه‌بندی
 let currentPage = 1;
 let totalPages = 1;
 const pageLimit = 6;
+
+
+// ذخیره سبد خرید
+function saveCart() {
+    localStorage.setItem("cart", JSON.stringify(cart));
+}
+
+
+// نمایش سبد خرید و محاسبه جمع کل
+function renderCart() {
+    cartContainer.innerHTML = "";
+
+    if (cart.length === 0) {
+        cartContainer.textContent = "سبد خرید شما خالی است.";
+        cartTotal.textContent = "جمع کل: ۰ تومان";
+        return;
+    }
+
+    let total = 0;
+
+    cart.forEach(function (item) {
+        const itemTotal = item.price * item.qty;
+        total += itemTotal;
+
+        const cartItem = document.createElement("div");
+
+        const name = document.createElement("p");
+        name.textContent = "نام غذا: " + item.name;
+
+        const quantity = document.createElement("p");
+        quantity.textContent = "تعداد: " + item.qty;
+
+        const price = document.createElement("p");
+        price.textContent =
+            "قیمت این ردیف: " + itemTotal + " تومان";
+
+        // دکمه افزایش تعداد
+        const increaseButton = document.createElement("button");
+        increaseButton.textContent = "+";
+
+        increaseButton.addEventListener("click", function () {
+            changeCartQuantity(item.id, 1);
+        });
+
+        // دکمه کاهش تعداد
+        const decreaseButton = document.createElement("button");
+        decreaseButton.textContent = "-";
+
+        decreaseButton.addEventListener("click", function () {
+            changeCartQuantity(item.id, -1);
+        });
+
+        cartItem.appendChild(name);
+        cartItem.appendChild(quantity);
+        cartItem.appendChild(price);
+        cartItem.appendChild(increaseButton);
+        cartItem.appendChild(decreaseButton);
+
+        cartContainer.appendChild(cartItem);
+    });
+
+    cartTotal.textContent = "جمع کل: " + total + " تومان";
+}
+
+
+// تغییر تعداد غذا در سبد خرید
+function changeCartQuantity(foodId, amount) {
+    const item = cart.find(function (item) {
+        return item.id === foodId;
+    });
+
+    if (!item) {
+        return;
+    }
+
+    item.qty += amount;
+
+    // اگر تعداد صفر شود، غذا از سبد حذف می‌شود
+    if (item.qty <= 0) {
+        cart = cart.filter(function (food) {
+            return food.id !== foodId;
+        });
+    }
+
+    saveCart();
+    renderCart();
+}
+
+
+// افزودن غذا به سبد خرید
+function addToCart(food) {
+    const existingItem = cart.find(function (item) {
+        return item.id === food.id;
+    });
+
+    if (existingItem) {
+        existingItem.qty++;
+    } else {
+        cart.push({
+            id: food.id,
+            name: food.name,
+            price: Number(food.price),
+            qty: 1
+        });
+    }
+
+    saveCart();
+    renderCart();
+}
+
 
 // دریافت غذاها از API
 function loadMenu() {
@@ -45,7 +175,7 @@ function loadMenu() {
 
     const url = API_URL + "/menu?" + params.toString();
 
-    menuContainer.innerHTML = "در حال دریافت منو...";
+    menuContainer.textContent = "در حال دریافت منو...";
 
     fetch(url)
         .then(function (response) {
@@ -68,11 +198,23 @@ function loadMenu() {
                     <p>امتیاز: ${food.rating}</p>
                 `;
 
+                // ساخت دکمه افزودن به سبد خرید
+                const addButton = document.createElement("button");
+
+                addButton.textContent = "افزودن";
+
+                addButton.addEventListener("click", function () {
+                    addToCart(food);
+                });
+
+                foodCard.appendChild(addButton);
+
                 menuContainer.appendChild(foodCard);
             });
 
             if (result.data.length === 0) {
-                menuContainer.innerHTML = "غذایی برای نمایش وجود ندارد.";
+                menuContainer.textContent =
+                    "غذایی برای نمایش وجود ندارد.";
             }
 
             currentPage = result.meta.page;
@@ -85,10 +227,13 @@ function loadMenu() {
             nextButton.disabled = currentPage >= totalPages;
         })
         .catch(function (error) {
-            menuContainer.innerHTML = "دریافت منو با مشکل مواجه شد.";
+            menuContainer.textContent =
+                "دریافت منو با مشکل مواجه شد.";
+
             console.log("خطا:", error);
         });
 }
+
 
 // دریافت دسته‌بندی‌ها
 fetch(API_URL + "/categories")
@@ -113,6 +258,7 @@ fetch(API_URL + "/categories")
         console.log("خطا در دریافت دسته‌بندی‌ها:", error);
     });
 
+
 // جست‌وجو با تأخیر ۴۰۰ میلی‌ثانیه
 let searchTimer;
 
@@ -125,6 +271,7 @@ searchInput.addEventListener("input", function () {
     }, 400);
 });
 
+
 // تغییر فیلترها و مرتب‌سازی
 function resetAndLoadMenu() {
     currentPage = 1;
@@ -135,6 +282,7 @@ categoryFilter.addEventListener("change", resetAndLoadMenu);
 vegetarianFilter.addEventListener("change", resetAndLoadMenu);
 sortFilter.addEventListener("change", resetAndLoadMenu);
 
+
 // صفحه قبلی
 prevButton.addEventListener("click", function () {
     if (currentPage > 1) {
@@ -142,6 +290,7 @@ prevButton.addEventListener("click", function () {
         loadMenu();
     }
 });
+
 
 // صفحه بعدی
 nextButton.addEventListener("click", function () {
@@ -151,19 +300,26 @@ nextButton.addEventListener("click", function () {
     }
 });
 
+
 // دریافت اولیه منو
 loadMenu();
+
+
+// نمایش سبد خرید ذخیره‌شده هنگام باز شدن صفحه
+renderCart();
+
 
 // دریافت پیشنهادهای ویژه
 const specialsContainer = document.getElementById("specials-container");
 
 async function loadSpecials(retryCount = 0) {
-    specialsContainer.textContent = "در حال دریافت پیشنهادهای ویژه...";
+    specialsContainer.textContent =
+        "در حال دریافت پیشنهادهای ویژه...";
 
     try {
         const response = await fetch(API_URL + "/specials");
 
-        // اگر سرور خطای 503 داد، دوباره تلاش می‌کنیم
+        // تلاش مجدد در صورت دریافت خطای 503
         if (response.status === 503 && retryCount < 3) {
             specialsContainer.textContent =
                 "سرویس موقتاً در دسترس نیست؛ تلاش مجدد...";
@@ -186,7 +342,9 @@ async function loadSpecials(retryCount = 0) {
             : result.data;
 
         if (!Array.isArray(specials)) {
-            throw new Error("ساختار اطلاعات پیشنهادهای ویژه نامعتبر است");
+            throw new Error(
+                "ساختار اطلاعات پیشنهادهای ویژه نامعتبر است"
+            );
         }
 
         specialsContainer.innerHTML = "";
@@ -201,7 +359,8 @@ async function loadSpecials(retryCount = 0) {
             description.textContent = food.description || "";
 
             const price = document.createElement("p");
-            price.textContent = "قیمت: " + food.price + " تومان";
+            price.textContent =
+                "قیمت: " + food.price + " تومان";
 
             card.appendChild(name);
             card.appendChild(description);
@@ -216,7 +375,10 @@ async function loadSpecials(retryCount = 0) {
         }
 
     } catch (error) {
-        console.log("خطا در دریافت پیشنهادهای ویژه:", error);
+        console.log(
+            "خطا در دریافت پیشنهادهای ویژه:",
+            error
+        );
 
         specialsContainer.innerHTML = "";
 
@@ -236,6 +398,6 @@ async function loadSpecials(retryCount = 0) {
     }
 }
 
+
 // دریافت اولیه پیشنهادهای ویژه
 loadSpecials();
-

@@ -153,3 +153,89 @@ nextButton.addEventListener("click", function () {
 
 // دریافت اولیه منو
 loadMenu();
+
+// دریافت پیشنهادهای ویژه
+const specialsContainer = document.getElementById("specials-container");
+
+async function loadSpecials(retryCount = 0) {
+    specialsContainer.textContent = "در حال دریافت پیشنهادهای ویژه...";
+
+    try {
+        const response = await fetch(API_URL + "/specials");
+
+        // اگر سرور خطای 503 داد، دوباره تلاش می‌کنیم
+        if (response.status === 503 && retryCount < 3) {
+            specialsContainer.textContent =
+                "سرویس موقتاً در دسترس نیست؛ تلاش مجدد...";
+
+            await new Promise(function (resolve) {
+                setTimeout(resolve, 1000);
+            });
+
+            return loadSpecials(retryCount + 1);
+        }
+
+        if (!response.ok) {
+            throw new Error("دریافت پیشنهادهای ویژه ناموفق بود");
+        }
+
+        const result = await response.json();
+
+        const specials = Array.isArray(result)
+            ? result
+            : result.data;
+
+        if (!Array.isArray(specials)) {
+            throw new Error("ساختار اطلاعات پیشنهادهای ویژه نامعتبر است");
+        }
+
+        specialsContainer.innerHTML = "";
+
+        specials.forEach(function (food) {
+            const card = document.createElement("div");
+
+            const name = document.createElement("h3");
+            name.textContent = food.name;
+
+            const description = document.createElement("p");
+            description.textContent = food.description || "";
+
+            const price = document.createElement("p");
+            price.textContent = "قیمت: " + food.price + " تومان";
+
+            card.appendChild(name);
+            card.appendChild(description);
+            card.appendChild(price);
+
+            specialsContainer.appendChild(card);
+        });
+
+        if (specials.length === 0) {
+            specialsContainer.textContent =
+                "در حال حاضر پیشنهاد ویژه‌ای وجود ندارد.";
+        }
+
+    } catch (error) {
+        console.log("خطا در دریافت پیشنهادهای ویژه:", error);
+
+        specialsContainer.innerHTML = "";
+
+        const message = document.createElement("p");
+        message.textContent =
+            "دریافت پیشنهادهای ویژه با مشکل مواجه شد.";
+
+        const retryButton = document.createElement("button");
+        retryButton.textContent = "تلاش دوباره";
+
+        retryButton.addEventListener("click", function () {
+            loadSpecials(0);
+        });
+
+        specialsContainer.appendChild(message);
+        specialsContainer.appendChild(retryButton);
+    }
+}
+
+// دریافت اولیه پیشنهادهای ویژه
+loadSpecials();
+
